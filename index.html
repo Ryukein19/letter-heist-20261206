@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letter Heist — a word game</title>
+<style>
+  :root {
+    --paper: #F7F3E8;
+    --ink: #202735;
+    --tile: #FFFFFF;
+    --line: #687383;
+    --accent: #6941C6;
+    --good: #176447;
+    --bad: #B42318;
+    --hint: #FFE4A3;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 18px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; border-bottom: 2px solid var(--line); padding-bottom: 8px;
+  }
+  h1 { font-size: 32px; margin: 0; letter-spacing: 0.5px; }
+  h2 { font-size: 24px; margin: 0 0 8px; }
+  h3 { font-size: 20px; margin: 16px 0 6px; }
+  button {
+    font: inherit; color: var(--ink); background: var(--tile);
+    border: 2px solid var(--line); border-radius: 8px;
+    min-height: 44px; min-width: 44px; padding: 8px 14px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button.armed { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .status {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline;
+    padding: 10px 0; font-size: 18px;
+  }
+  .status .spacer { flex: 1; }
+  .status b { font-size: 20px; }
+  .banner {
+    border: 2px solid var(--accent); border-radius: 8px; padding: 10px 12px;
+    margin: 4px 0 12px; background: var(--tile);
+  }
+  .banner .job { color: var(--accent); font-weight: 700; }
+  .tagline { font-size: 20px; font-style: italic; margin: 6px 0 14px; }
+  .rules {
+    background: var(--tile); border: 2px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; margin: 12px 0;
+  }
+  .rules p { margin: 8px 0; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .tile {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; padding: 4px 6px;
+    background: var(--tile); border: 2px solid var(--line); border-radius: 8px;
+    font-size: 30px; font-weight: 700; line-height: 1; cursor: pointer;
+    transition: transform 300ms ease, background-color 300ms ease;
+  }
+  .tile:disabled { cursor: default; opacity: 0.55; }
+  .tile.stolen { background: var(--hint); border-color: var(--accent); }
+  .tile.hinted { background: var(--hint); }
+  .tile.key { background: var(--hint); border-color: var(--accent); }
+  .tile.fly { transform: translateY(56px) scale(1.08); border-color: var(--accent); background: var(--hint); }
+  .tile.used { opacity: 0.35; }
+  .tile.seam-after { border-right: 6px solid var(--accent); }
+  .tile.seam-before { border-left: 6px solid var(--accent); }
+  .label { font-weight: 700; margin: 14px 0 2px; }
+  .label small { font-weight: 400; }
+  .answer-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .answer-row input {
+    font: inherit; font-size: 24px; font-weight: 700; letter-spacing: 4px;
+    text-transform: uppercase; padding: 8px 10px; min-height: 48px;
+    border: 2px solid var(--line); border-radius: 8px; background: var(--tile);
+    color: var(--ink); width: 100%; max-width: 320px;
+  }
+  .answer-row input.active { border-color: var(--accent); outline: 3px solid var(--accent); outline-offset: 1px; }
+  .answer-row input.bad { border-color: var(--bad); background: #FDECEA; }
+  .answer-row input.good { border-color: var(--good); }
+  .pool-hint { font-size: 16px; color: var(--line); margin: 4px 0 0; }
+  .feedback {
+    min-height: 76px; margin: 14px 0 6px; padding: 10px 12px;
+    border-radius: 8px; border: 2px dashed var(--line); background: transparent;
+  }
+  .feedback:empty { border-color: transparent; }
+  .feedback.ok { border-style: solid; border-color: var(--good); color: var(--good); }
+  .feedback.err { border-style: solid; border-color: var(--bad); color: var(--bad); }
+  .feedback p { margin: 4px 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .progress { display: flex; gap: 4px; margin: 12px 0 4px; flex-wrap: wrap; }
+  .progress span {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border-radius: 8px; border: 2px solid var(--line);
+    font-size: 20px; font-weight: 700; background: var(--tile);
+  }
+  .progress span.done { background: var(--good); color: #fff; border-color: var(--good); }
+  .progress span.hinted { background: var(--hint); color: var(--ink); border-color: #B98A00; }
+  .progress span.skipped { background: #E5E0D2; color: var(--bad); border-color: var(--bad); }
+  .progress span.current { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .toggle-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .toggle-row button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .preview { font-size: 26px; font-weight: 700; letter-spacing: 2px; margin: 10px 0; min-height: 40px; }
+  .preview .overlap { background: var(--hint); border-radius: 4px; padding: 0 2px; }
+  .preview .badword { color: var(--bad); }
+  input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+  .echo-frags { font-size: 26px; font-weight: 700; letter-spacing: 2px; }
+  .results-list { margin: 8px 0 4px; padding-left: 20px; }
+  .results-list li { margin: 4px 0; }
+  .big-score { font-size: 30px; font-weight: 700; }
+  .help-panel {
+    background: var(--tile); border: 2px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; margin: 12px 0;
+  }
+  .help-panel[hidden] { display: none; }
+  .example {
+    background: var(--tile); border: 2px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; margin: 12px 0;
+  }
+  .example .tile { cursor: default; }
+  .muted { color: var(--line); font-size: 16px; }
+  @media (max-width: 560px) {
+    .tile { font-size: 24px; min-width: 40px; min-height: 40px; }
+    .preview, .echo-frags { font-size: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tile { transition: none; }
+    .tile.fly { transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Letter Heist</h1>
+    <button id="helpBtn" type="button" aria-expanded="false">Help</button>
+  </header>
+  <div class="status" id="statusBar" hidden>
+    <span id="puzzleNo"></span>
+    <span id="jobName"></span>
+    <span class="spacer"></span>
+    <span>Score <b id="score">0</b></span>
+    <span>Streak <b id="streak">0</b></span>
+  </div>
+  <div id="jobBanner" class="banner" hidden></div>
+  <main id="screen"></main>
+  <div id="feedback" class="feedback" aria-live="polite"></div>
+  <div class="controls" id="controls" hidden>
+    <button id="submitBtn" type="button" class="primary">Submit</button>
+    <button id="resetBtn" type="button">Reset</button>
+    <button id="hintBtn" type="button">Hint</button>
+    <button id="skipBtn" type="button">Skip</button>
+  </div>
+  <div id="progress" class="progress" hidden aria-label="Progress"></div>
+  <div id="helpPanel" class="help-panel" hidden>
+    <h2>How to play</h2>
+    <p><b>The Steal.</b> Steal exactly one letter from the top word and give it to the bottom word. Rearrange both sets of letters to make two new words. Use every letter once. For example, PLANE gives E to STAR: PLAN and STARE. Any pair accepted by the game's word list counts. There is no timer, and wrong guesses are free. Solve without hints to build a bonus streak. Stuck? Reveal a letter with Hint, or reveal the answer with Skip. Finish twelve heists to see your score.</p>
+    <p><b>The Seam.</b> Split the ribbon into two real words — you may flip one side, never both. Example: STARPART → STAR + PART.</p>
+    <p><b>The Echo.</b> Overlap the two fragments so their shared letters spell one real word. Example: STAR + ART → START (overlap AR).</p>
+    <p><b>The Shrink.</b> Drop one letter at a time, rearranging what's left into a real word each step, until three letters remain. Example: PLANETS → PLANET → PLANT → PLAN → PAN.</p>
+    <p><b>Scoring.</b> Jobs 1–3 pay 10 points per answer letter plus 30 per puzzle. The Shrink pays 25 per rung plus 30 per puzzle. A clean solve in a row adds a streak bonus: second in a row +10, third and later +20. A hinted solve pays exactly 50 and resets the streak. A skip pays 0 and resets the streak. A perfect run is 1,650 points.</p>
+    <button id="helpClose" type="button">Close</button>
+  </div>
+</div>
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Word list: identical copy of the list in main.ts. Curated common English
+// words, 3-9 letters. No obscure or archaic words, no abbreviations, no
+// proper names. Deliberately NOT in this list: NUS, HINE, PLA.
+// Keep this list byte-identical to main.ts: both files are checked against
+// each other, and every solution word must be present in both.
+// ---------------------------------------------------------------------------
+const WORDS = [
+  "ABLE", "ABOVE", "ACE", "ACID", "ACROSS", "ACT", "ACTION", "ACTIVE", "ACTIVITY", "ACTOR",
+  "ACTUAL", "ADD", "ADDITION", "ADDRESS", "ADMIRE", "ADMIT", "ADOPT", "ADORE", "ADULT", "ADVANCE",
+  "ADVICE", "ADVISE", "AFFECT", "AFFORD", "AFRAID", "AFTER", "AFTERNOON", "AGAIN", "AGAINST", "AGE",
+  "AGED", "AGENCY", "AGENT", "AGO", "AGREE", "AHEAD", "AID", "AIM", "AIR", "AIRPORT",
+  "AISLE", "ALARM", "ALBUM", "ALCOHOL", "ALE", "ALERT", "ALIEN", "ALIGN", "ALIKE", "ALIVE",
+  "ALL", "ALLEY", "ALLOW", "ALMOST", "ALONE", "ALONG", "ALOUD", "ALPHA", "ALREADY", "ALSO",
+  "ALTAR", "ALTER", "ALWAYS", "AMAZE", "AMAZING", "AMBER", "AMOUNT", "AMUSE", "ANALYSIS", "ANCHOR",
+  "ANCIENT", "AND", "ANGER", "ANGLE", "ANGRY", "ANIMAL", "ANKLE", "ANNOUNCE", "ANOTHER", "ANSWER",
+  "ANT", "ANTENNA", "ANXIETY", "ANXIOUS", "ANY", "ANYONE", "ANYTHING", "ANYWAY", "APART", "APARTMENT",
+  "APE", "APOLOGY", "APPEAL", "APPEAR", "APPLE", "APPLY", "APPOINT", "APPROACH", "APPROVE",
+  "APT", "ARC", "ARCH", "ARE", "AREA", "ARENA", "ARGUE", "ARISE", "ARM", "ARMY",
+  "AROUND", "ARRANGE", "ARREST", "ARRIVE", "ARROW", "ART", "ARTICLE", "ARTIST", "ASH", "ASHAMED",
+  "ASIDE", "ASK", "ASLEEP", "ASPECT", "ASSIST", "ASSUME", "ASSURE", "ASTONISH", "ATE", "ATHLETE",
+  "ATOM", "ATTACH", "ATTACK", "ATTEMPT", "ATTEND", "ATTENTION", "ATTITUDE", "ATTRACT", "AUCTION", "AUDIENCE",
+  "AUDIO", "AUNT", "AUTHOR", "AUTO", "AUTUMN", "AVAILABLE", "AVERAGE", "AVOID", "AWAKE",
+  "AWARD", "AWARE", "AWAY", "AWE", "AWFUL", "AXE", "AXIS", "BABY", "BACHELOR", "BACK",
+  "BACKWARD", "BACTERIA", "BAD", "BADGE", "BADLY", "BAG", "BAKE", "BALANCE", "BALL", "BALLOON",
+  "BAN", "BAND", "BANK", "BAR", "BARE", "BARGAIN", "BARK", "BARN", "BARREL", "BARRIER",
+  "BASE", "BASIC", "BASIN", "BASIS", "BASKET", "BAT", "BATH", "BATHROOM", "BATTERY", "BATTLE",
+  "BAY", "BEACH", "BEAK", "BEAM", "BEAN", "BEAR", "BEARD", "BEAST", "BEAT", "BEAUTIFUL",
+  "BEAUTY", "BECAME", "BECAUSE", "BECOME", "BED", "BEDROOM", "BEE", "BEEF", "BEEN", "BEER",
+  "BEFORE", "BEG", "BEGAN", "BEGIN", "BEGUN", "BEHALF", "BEHAVE", "BEHIND", "BEING", "BELIEF",
+  "BELIEVE", "BELL", "BELONG", "BELOW", "BELT", "BENCH", "BEND", "BENEATH", "BENEFIT", "BENT",
+  "BERRY", "BESIDE", "BEST", "BET", "BETA", "BETTER", "BETWEEN", "BEYOND", "BIB",
+  "BID", "BIG", "BIKE", "BILL", "BILLION", "BIN", "BIND", "BIRD", "BIRTH", "BIRTHDAY",
+  "BIT", "BITE", "BITTER", "BLACK", "BLADE", "BLAME", "BLANK", "BLANKET", "BLAST", "BLEED",
+  "BLESS", "BLEW", "BLIND", "BLOCK", "BLOOD", "BLOOM", "BLOW", "BLUE", "BOARD", "BOAT",
+  "BODY", "BOIL", "BOLD", "BOLT", "BOMB", "BOND", "BONE", "BONUS", "BOOK", "BOOM",
+  "BOOST", "BOOT", "BORDER", "BORE", "BORN", "BORROW", "BOSS", "BOTH", "BOTHER", "BOTTLE",
+  "BOTTOM", "BOUGHT", "BOUNCE", "BOUND", "BOW", "BOWL", "BOX", "BOY", "BRAIN", "BRANCH",
+  "BRAND", "BRASS", "BRAVE", "BREAD", "BREAK", "BREATH", "BREEZE", "BRICK", "BRIDGE", "BRIEF",
+  "BRIGHT", "BRING", "BROAD", "BROKE", "BROKEN", "BROTHER", "BROUGHT", "BROWN", "BRUSH", "BUBBLE",
+  "BUCKET", "BUD", "BUDGET", "BUFFALO", "BUG", "BUILD", "BUILDING", "BULB", "BULK", "BULL",
+  "BULLET", "BUMP", "BUN", "BUNCH", "BURDEN", "BURN", "BURST", "BURY", "BUS", "BUSH",
+  "BUSINESS", "BUSY", "BUT", "BUTTERFLY", "BUY", "BUYER", "BYE", "BYTE", "CAB", "CABIN",
+  "CABLE", "CAGE", "CAKE", "CALCULATE", "CALENDAR", "CALL", "CALM", "CAME", "CAMP", "CAMPAIGN",
+  "CAN", "CANAL", "CANDLE", "CANDY", "CANE", "CAP", "CAPABLE", "CAPE", "CAPITAL", "CAR",
+  "CARD", "CARE", "CARGO", "CARRY", "CART", "CASE", "CASH", "CAST", "CAT", "CATCH",
+  "CAUSE", "CAVE", "CEASE", "CELEBRATE", "CELL", "CENT", "CHAIN", "CHAIR", "CHAIRMAN", "CHALK",
+  "CHALLENGE", "CHARACTER", "CHART", "CHASE", "CHEAP", "CHECK", "CHEF", "CHEMICAL", "CHEST", "CHIEF",
+  "CHILD", "CHILDREN", "CHILL", "CHIN", "CHIP", "CHOCOLATE", "CHOP", "CITY", "CIVIL", "CLAIM",
+  "CLAP", "CLASS", "CLAW", "CLAY", "CLEAN", "CLEAR", "CLERK", "CLICK", "CLIFF", "CLIMB",
+  "CLIP", "CLOCK", "CLOSE", "CLOTH", "CLUB", "CLUE", "COAL", "COAT", "CODE", "COIL",
+  "COIN", "COLD", "COME", "COMMUNITY", "COMPLETE", "COMPUTER", "CONCLUDE", "CONDITION", "CONFLICT", "CONSTRUCT",
+  "COOK", "COOL", "COPE", "COPY", "CORD", "CORE", "CORN", "COST", "COW", "COZY",
+  "CRAB", "CRATE", "CREATE", "CREW", "CRIB", "CROP", "CROW", "CRY", "CUBE", "CUP",
+  "CURE", "CURL", "CUT", "DAD", "DARE", "DARK", "DARN", "DART", "DASH", "DATA",
+  "DATE", "DAWN", "DAY", "DAYS", "DEAD", "DEAL", "DEALER", "DEAN", "DEAR", "DEBT",
+  "DECK", "DEED", "DEEM", "DEEP", "DEER", "DEMO", "DEMOCRACY", "DEN", "DENT",
+  "DENY", "DESK", "DETERMINE", "DEW", "DIAL", "DICE", "DID", "DIE", "DIED", "DIET",
+  "DIG", "DIM", "DIME", "DIN", "DINE", "DIP", "DIRT", "DOG", "DOT",
+  "DRY", "DUB", "DUD", "DUE", "DUG", "EAR", "EAT", "EGG", "EGO", "ELDER",
+  "ELK", "ELM", "END", "ERA", "EYE", "FAN", "FAR", "FAT", "FEE",
+  "FEW", "FIG", "FIN", "FIR", "FIT", "FIX", "FLU", "FLY", "FOE", "FOG",
+  "FOR", "FOX", "FUN", "FUR", "GAP", "GAS", "GAY", "GEM", "GET", "GIG",
+  "GIN", "GOD", "GOT", "GUM", "GUN", "GUT", "GUY", "GYM", "HAM", "HAS",
+  "HAT", "HAY", "HEN", "HER", "HEY", "HID", "HIM", "HIP", "HIS", "HIT",
+  "HOG", "HOP", "HOT", "HOW", "HUB", "HUE", "HUG", "HUM", "HUT", "ICE",
+  "ILL", "INK", "INN", "ION", "ITS", "JAM", "JAR", "JAW", "JAY",
+  "JET", "JOB", "JOG", "JOY", "JUG", "JUT", "KEY", "KID",
+  "KIN", "KIT", "LAB", "LAD", "LAG", "LAP", "LAW", "LAY", "LEG", "LET",
+  "LID", "LIE", "LIGHT", "LIP", "LIT", "LOG", "LOT", "LOW", "MAD", "MAN",
+  "MAP", "MAR", "MAT", "MAY", "MELON", "MEN", "MET", "MIX", "MOB", "MOM",
+  "MOP", "MUD", "MUG", "NAP", "NET", "NEW", "NIL", "NOD", "NOR",
+  "NOT", "NOW", "NUT", "OAK", "OAR", "OAT", "ODD", "OFF", "OIL",
+  "OLD", "ONE", "OPT", "ORB", "ORE", "OUR", "OUT", "OWE", "OWL", "OWN",
+  "PAD", "PAIN", "PAINT", "PAL", "PAN", "PAR", "PAT", "PAW", "PAY", "PEA",
+  "PEAR", "PEN", "PER", "PET", "PIE", "PIG", "PIN", "PIT", "PLAN", "PLANE",
+  "PLANES", "PLANET", "PLANETS", "PLANT", "PLY", "POD", "POP", "POT", "PRO", "PRY", "PUB",
+  "PUN", "PUP", "PUT", "RAG", "RAM", "RAN", "RAP", "RAT", "RAW", "RAY",
+  "RED", "RELATED", "RIB", "RID", "RIG", "RIM", "RIP", "ROB", "ROD",
+  "ROT", "ROW", "RUB", "RUE", "RUG", "RUN", "RUT", "SAD", "SAP", "SAT",
+  "SAW", "SAY", "SEA", "SEE", "SET", "SEW", "SHADOWED", "SHE", "SHINE", "SHY",
+  "SIR", "SIT", "SIX", "SKI", "SKY", "SLY", "SOB", "SON", "SOP", "SOW",
+  "SOY", "SPA", "SPY", "STAR", "STARE", "STY", "SUB", "SUE", "SUM", "SUN",
+  "TAB", "TAD", "TAG", "TAN", "TAP", "TAR", "TAX", "TEA", "TEACHER", "TEN",
+  "THE", "TIE", "TIN", "TIP", "TOE", "TON", "TOO", "TOP", "TOW", "TOY",
+  "TRY", "TUB", "TUG", "TWO", "USE", "VAN", "VAT", "VET", "VIA", "VOW",
+  "WAG", "WAR", "WAS", "WATER", "WAX", "WAY", "WEB", "WED", "WET", "WHO",
+  "WHY", "WIN", "WIT", "WOE", "WON", "YAK", "YAM", "YAP", "YAW",
+  "YES", "YET", "YOU", "ZIP", "ZOO",
+];
+const WORD_SET = new Set(WORDS);
+
+// ---------------------------------------------------------------------------
+// Puzzle data: identical copy of main.ts. Order: Job 1 (a,b,c) -> Job 2 ->
+// Job 3 -> Job 4.
+// ---------------------------------------------------------------------------
+const TUTORIAL = {
+  job: "steal", id: "tutorial", donor: "PLANE", recipient: "STAR",
+  stolen: "E", donorAnswer: "PLAN", recipientAnswer: "STARE", base: 0,
+};
+const PUZZLES = [
+  { job: "steal", id: "1a", donor: "PEAR", recipient: "CAT", stolen: "R", donorAnswer: "PEA", recipientAnswer: "CART", base: 100 },
+  { job: "steal", id: "1b", donor: "PAINT", recipient: "CAR", stolen: "T", donorAnswer: "PAIN", recipientAnswer: "CART", base: 110 },
+  { job: "steal", id: "1c", donor: "PLANET", recipient: "STAR", stolen: "E", donorAnswer: "PLANT", recipientAnswer: "STARE", base: 130 },
+  { job: "seam", id: "2a", ribbon: "SUNSHINE", seam: 3, reverse: "none", leftWord: "SUN", rightWord: "SHINE", base: 110 },
+  { job: "seam", id: "2b", ribbon: "RETAWMELON", seam: 5, reverse: "left", leftWord: "WATER", rightWord: "MELON", base: 130 },
+  { job: "seam", id: "2c", ribbon: "CANDLETHGIL", seam: 6, reverse: "right", leftWord: "CANDLE", rightWord: "LIGHT", base: 140 },
+  { job: "echo", id: "3a", fragA: "BALL", fragB: "LOON", overlap: 1, result: "BALLOON", base: 100 },
+  { job: "echo", id: "3b", fragA: "SHADOW", fragB: "OWED", overlap: 2, result: "SHADOWED", base: 110 },
+  { job: "echo", id: "3c", fragA: "BUTTER", fragB: "TERFLY", overlap: 3, result: "BUTTERFLY", base: 120 },
+  { job: "shrink", id: "4a", start: "PLANETS", chain: ["PLANES", "PLANE", "PLAN", "PAN"], removed: ["T", "S", "E", "L"], base: 130 },
+  { job: "shrink", id: "4b", start: "TEACHER", chain: ["CREATE", "CRATE", "CARE", "CAR"], removed: ["H", "E", "T", "E"], base: 130 },
+  { job: "shrink", id: "4c", start: "RELATED", chain: ["DEALER", "ELDER", "DEER", "RED"], removed: ["T", "A", "L", "E"], base: 130 },
+];
+
+const JOB_NAMES = { steal: "The Steal", seam: "The Seam", echo: "The Echo", shrink: "The Shrink" };
+const JOB_RULES = {
+  steal: "Steal exactly one letter from the top word and give it to the bottom word. Rearrange both sets of letters to make two new words. Use every letter once.",
+  seam: "Split the ribbon into two real words — you may flip one side, never both.",
+  echo: "Overlap the two fragments so their shared letters spell one real word.",
+  shrink: "Drop one letter at a time, rearranging what's left into a real word each step, until three letters remain.",
+};
+const JOB_EXAMPLES = {
+  steal: "Example: PLANE gives E to STAR → PLAN + STARE.",
+  seam: "Example: STARPART → STAR + PART.",
+  echo: "Example: STAR + ART → START (overlap AR).",
+  shrink: "Example: PLANETS → PLANET → PLANT → PLAN → PAN.",
+};
+
+// ---------------------------------------------------------------------------
+// Shared helpers (same letter accounting as main.ts).
+// ---------------------------------------------------------------------------
+function counts(word) {
+  const m = new Map();
+  for (const ch of word) m.set(ch, (m.get(ch) || 0) + 1);
+  return m;
+}
+function sameLetters(a, b) {
+  const ca = counts(a), cb = counts(b);
+  if (ca.size !== cb.size) return false;
+  for (const [k, v] of ca) if (cb.get(k) !== v) return false;
+  return true;
+}
+function removeOneLetter(word, letter) {
+  const i = word.indexOf(letter);
+  if (i < 0) return null;
+  return word.slice(0, i) + word.slice(i + 1);
+}
+function reverseStr(s) { return s.split("").reverse().join(""); }
+function streakBonus(streakBefore) {
+  if (streakBefore === 0) return 0;
+  if (streakBefore === 1) return 10;
+  return 20;
+}
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function orderForKey(key) {
+  const groups = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11]];
+  if (key === 111) return groups.flat();
+  const rnd = mulberry32(key);
+  const out = [];
+  for (const g of groups) {
+    const a = g.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    out.push.apply(out, a);
+  }
+  return out;
+}
+function solutionText(p) {
+  if (p.job === "steal") return p.donorAnswer + " + " + p.recipientAnswer;
+  if (p.job === "seam") return p.leftWord + " + " + p.rightWord;
+  if (p.job === "echo") return p.result;
+  return p.start + " > " + p.chain.join(" > ");
+}
+function transformText(p) {
+  if (p.job === "steal") return p.donor + " gives " + p.stolen + " to " + p.recipient + " → " + p.donorAnswer + " + " + p.recipientAnswer;
+  if (p.job === "seam") return p.ribbon + " → " + p.leftWord + " + " + p.rightWord;
+  if (p.job === "echo") return p.fragA + " + " + p.fragB + " → " + p.result;
+  return p.start + " → " + p.chain.join(" → ");
+}
+function ordinal(n) {
+  if (n === 1) return "1st";
+  if (n === 2) return "2nd";
+  if (n === 3) return "3rd";
+  return n + "th";
+}
+const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------------------------------------------------------------------------
+// Game state and chrome.
+// ---------------------------------------------------------------------------
+function $(id) { return document.getElementById(id); }
+const screenEl = $("screen");
+const feedbackEl = $("feedback");
+const controlsEl = $("controls");
+const progressEl = $("progress");
+const statusBar = $("statusBar");
+const jobBanner = $("jobBanner");
+
+const game = {
+  screen: "opening",
+  runKey: 111,
+  order: orderForKey(111),
+  pos: 0,
+  inTutorial: true,
+  score: 0,
+  streak: 0,
+  hintsUsed: 0,
+  skips: 0,
+  unaided: 0,
+  results: [],
+  hinted: false,
+  solved: false,
+  skipArmed: false,
+  ui: null,
+};
+
+function currentPuzzle() {
+  return game.inTutorial ? TUTORIAL : PUZZLES[game.order[game.pos]];
+}
+function setFeedback(html, kind) {
+  feedbackEl.innerHTML = html;
+  feedbackEl.className = "feedback" + (kind ? " " + kind : "");
+}
+function clearFeedback() { setFeedback("", ""); }
+function updateStatus() {
+  $("score").textContent = String(game.score);
+  $("streak").textContent = String(game.streak);
+}
+function renderProgress() {
+  progressEl.innerHTML = "";
+  for (let i = 0; i < 12; i++) {
+    const s = document.createElement("span");
+    const r = game.results[i];
+    const isCurrent = !game.inTutorial && game.pos === i && game.screen === "play" && !game.solved;
+    const isCurrentTut = game.inTutorial && i === 0;
+    if (r) {
+      if (r.mode === "clean") { s.textContent = "✓"; s.className = "done"; s.title = "Puzzle " + (i + 1) + " — solved clean, " + r.points + " points"; }
+      else if (r.mode === "hinted") { s.textContent = "H"; s.className = "hinted"; s.title = "Puzzle " + (i + 1) + " — solved with a hint, 50 points"; }
+      else { s.textContent = "✕"; s.className = "skipped"; s.title = "Puzzle " + (i + 1) + " — skipped, 0 points"; }
+    } else if (isCurrent || isCurrentTut) {
+      s.textContent = "▶"; s.className = "current"; s.title = "Puzzle " + (i + 1) + " — current";
+    } else {
+      s.textContent = "·"; s.title = "Puzzle " + (i + 1) + " — not played yet";
+    }
+    progressEl.appendChild(s);
+  }
+}
+function showBannerIfJobChanged() {
+  const p = currentPuzzle();
+  const prev = game.inTutorial ? null : (game.pos > 0 ? PUZZLES[game.order[game.pos - 1]] : null);
+  if (game.inTutorial || !prev || prev.job !== p.job) {
+    jobBanner.innerHTML = "<span class=\"job\">Job " + (p.job === "steal" ? "1" : p.job === "seam" ? "2" : p.job === "echo" ? "3" : "4") +
+      " — " + JOB_NAMES[p.job] + ".</span> " + JOB_RULES[p.job] + " " + JOB_EXAMPLES[p.job];
+    jobBanner.hidden = false;
+  } else {
+    jobBanner.hidden = true;
+  }
+}
+function setControlsEnabled(on) {
+  $("submitBtn").disabled = !on;
+  $("resetBtn").disabled = !on;
+  $("hintBtn").disabled = !on || game.hinted;
+  $("skipBtn").disabled = !on;
+  if (!on) { $("skipBtn").textContent = "Skip"; $("skipBtn").classList.remove("armed"); game.skipArmed = false; }
+}
+function tileEl(letter, extra) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "tile" + (extra ? " " + extra : "");
+  b.textContent = letter;
+  return b;
+}
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ---------------------------------------------------------------------------
+// Opening screen.
+// ---------------------------------------------------------------------------
+function showOpening() {
+  game.screen = "opening";
+  statusBar.hidden = true;
+  controlsEl.hidden = true;
+  progressEl.hidden = true;
+  jobBanner.hidden = true;
+  clearFeedback();
+  screenEl.innerHTML =
+    '<p class="tagline">One stolen letter. Two new words.</p>' +
+    '<div class="rules">' +
+    '<p><b>The Steal.</b> Steal exactly one letter from the top word and give it to the bottom word. Rearrange both sets of letters to make two new words. Use every letter once. For example, PLANE gives E to STAR: PLAN and STARE. Any pair accepted by the game\'s word list counts. There is no timer, and wrong guesses are free. Solve without hints to build a bonus streak. Stuck? Reveal a letter with Hint, or reveal the answer with Skip. Finish twelve heists to see your score.</p>' +
+    '<p><b>The Seam.</b> Split the ribbon into two real words — you may flip one side, never both. Example: STARPART → STAR + PART.</p>' +
+    '<p><b>The Echo.</b> Overlap the two fragments so their shared letters spell one real word. Example: STAR + ART → START (overlap AR).</p>' +
+    '<p><b>The Shrink.</b> Drop one letter at a time, rearranging what\'s left into a real word each step, until three letters remain. Example: PLANETS → PLANET → PLANT → PLAN → PAN.</p>' +
+    '<p class="muted">Twelve puzzles, four jobs, no timer, no lives. A perfect run scores 1,650 points.</p>' +
+    '</div>' +
+    '<p><button id="playBtn" type="button" class="primary">Play</button> ' +
+    '<button id="exampleBtn" type="button">Show example</button></p>' +
+    '<div id="exampleBox"></div>';
+  $("playBtn").addEventListener("click", function () { startRun(111, true); });
+  $("exampleBtn").addEventListener("click", function () {
+    const box = $("exampleBox");
+    if (box.innerHTML) { box.innerHTML = ""; $("exampleBtn").textContent = "Show example"; return; }
+    $("exampleBtn").textContent = "Hide example";
+    box.innerHTML =
+      '<div class="example"><h3>Example — The Steal</h3>' +
+      '<p>PLANE gives <b>E</b> to STAR.</p>' +
+      '<p><span class="tile">P</span> <span class="tile">L</span> <span class="tile">A</span> <span class="tile">N</span> <span class="tile key">E</span> &nbsp;gives E to&nbsp; <span class="tile">S</span> <span class="tile">T</span> <span class="tile">A</span> <span class="tile">R</span></p>' +
+      '<p>Rearrange both sets of letters, using every letter once:</p>' +
+      '<p><b>PLAN</b> + <b>STARE</b></p></div>';
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Results screen.
+// ---------------------------------------------------------------------------
+function showResults() {
+  game.screen = "results";
+  statusBar.hidden = true;
+  controlsEl.hidden = true;
+  progressEl.hidden = true;
+  jobBanner.hidden = true;
+  clearFeedback();
+  updateStatus();
+  const items = game.results.map(function (r, i) {
+    return "<li><b>" + (i + 1) + ".</b> " + esc(transformText(r.p)) +
+      " — " + (r.mode === "clean" ? "solved clean, " + r.points + " pts" : r.mode === "hinted" ? "solved with a hint, 50 pts" : "skipped, 0 pts") + "</li>";
+  }).join("");
+  screenEl.innerHTML =
+    "<h2>Case closed." + (game.unaided === 12 ? " Perfect getaway." : "") + "</h2>" +
+    '<p class="big-score">Total score: ' + game.score + ' / 1,650</p>' +
+    "<p>Unaided solves: <b>" + game.unaided + " / 12</b> &nbsp;·&nbsp; Hints used: <b>" + game.hintsUsed +
+    "</b> &nbsp;·&nbsp; Skips: <b>" + game.skips + "</b></p>" +
+    '<p class="muted">Run key: ' + game.runKey + ' (Play Again shuffles the three puzzles inside each job with a new key.)</p>' +
+    "<h3>All twelve heists</h3>" +
+    '<ol class="results-list">' + items + "</ol>" +
+    '<p><button id="againBtn" type="button" class="primary">Play Again</button> ' +
+    '<button id="reviewBtn" type="button">Review Rules</button></p>';
+  $("againBtn").addEventListener("click", function () { startRun(game.runKey + 1, false); });
+  $("reviewBtn").addEventListener("click", showOpening);
+}
+
+function startRun(key, withTutorial) {
+  game.runKey = key;
+  game.order = orderForKey(key);
+  game.pos = 0;
+  game.inTutorial = withTutorial;
+  game.score = 0;
+  game.streak = 0;
+  game.hintsUsed = 0;
+  game.skips = 0;
+  game.unaided = 0;
+  game.results = [];
+  game.screen = "play";
+  statusBar.hidden = false;
+  controlsEl.hidden = false;
+  progressEl.hidden = false;
+  updateStatus();
+  renderPuzzle();
+}
+
+// ---------------------------------------------------------------------------
+// Puzzle rendering.
+// ---------------------------------------------------------------------------
+function renderPuzzle() {
+  const p = currentPuzzle();
+  game.hinted = false;
+  game.solved = false;
+  game.skipArmed = false;
+  game.ui = null;
+  clearFeedback();
+  setControlsEnabled(true);
+  $("hintBtn").disabled = false;
+  $("skipBtn").textContent = "Skip";
+  $("skipBtn").classList.remove("armed");
+  if (game.inTutorial) {
+    $("puzzleNo").textContent = "Tutorial — unscored";
+  } else {
+    $("puzzleNo").textContent = "Puzzle " + (game.pos + 1) + " of 12";
+  }
+  $("jobName").textContent = "Job " + (p.job === "steal" ? "1" : p.job === "seam" ? "2" : p.job === "echo" ? "3" : "4") + " — " + JOB_NAMES[p.job];
+  showBannerIfJobChanged();
+  renderProgress();
+  if (p.job === "steal") renderSteal(p);
+  else if (p.job === "seam") renderSeam(p);
+  else if (p.job === "echo") renderEcho(p);
+  else renderShrink(p);
+}
+
+// --- Job 1: The Steal -------------------------------------------------------
+function renderSteal(p) {
+  const ui = { stolenIdx: null, stolenLetter: null };
+  game.ui = ui;
+  const donorLen = p.donor.length - 1;
+  const recvLen = p.recipient.length + 1;
+  screenEl.innerHTML =
+    '<div class="label">Gives one letter <small>— tap a letter in the top word to steal it</small></div>' +
+    '<div class="tiles" id="donorTiles"></div>' +
+    '<div class="label">Receives one letter</div>' +
+    '<div class="tiles" id="recvTiles"></div>' +
+    '<div class="label">Your words <small>— tap pool letters below, or type</small></div>' +
+    '<div class="answer-row"><label for="ansUpper">Upper word</label><input id="ansUpper" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="' + donorLen + '" aria-label="Upper word"></div>' +
+    '<div class="answer-row"><label for="ansLower">Lower word</label><input id="ansLower" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="' + recvLen + '" aria-label="Lower word"></div>' +
+    '<div class="label">Letter pools <small>— tap a letter to fill the active word</small></div>' +
+    '<div class="tiles" id="upperPool"></div>' +
+    '<div class="tiles" id="lowerPool"></div>' +
+    '<p class="pool-hint">Upper pool spells the upper word; lower pool spells the lower word. Every letter must be used exactly once.</p>';
+  const donorTiles = $("donorTiles");
+  const recvTiles = $("recvTiles");
+  const upperPool = $("upperPool");
+  const lowerPool = $("lowerPool");
+  const ansUpper = $("ansUpper");
+  const ansLower = $("ansLower");
+
+  function refreshPools() {
+    upperPool.innerHTML = "";
+    lowerPool.innerHTML = "";
+    const upperLetters = ui.stolenIdx === null ? p.donor.split("") :
+      p.donor.split("").filter(function (_, i) { return i !== ui.stolenIdx; });
+    const lowerLetters = ui.stolenLetter === null ? p.recipient.split("") :
+      p.recipient.split("").concat([ui.stolenLetter]);
+    const upUsed = counts(ansUpper.value.toUpperCase());
+    const lowUsed = counts(ansLower.value.toUpperCase());
+    upperLetters.forEach(function (ch) {
+      const b = tileEl(ch);
+      const left = (counts(upperLetters.join("")).get(ch) || 0) - (upUsed.get(ch) || 0);
+      if (left <= 0) b.disabled = true;
+      b.addEventListener("click", function () {
+        if (ansUpper.value.length >= donorLen) return;
+        ansUpper.value = (ansUpper.value + ch).toUpperCase();
+        ansUpper.classList.remove("bad");
+        refreshPools();
+        ansUpper.focus();
+      });
+      upperPool.appendChild(b);
+    });
+    lowerLetters.forEach(function (ch) {
+      const b = tileEl(ch, ch === ui.stolenLetter ? "stolen" : "");
+      const left = (counts(lowerLetters.join("")).get(ch) || 0) - (lowUsed.get(ch) || 0);
+      if (left <= 0) b.disabled = true;
+      b.addEventListener("click", function () {
+        if (ansLower.value.length >= recvLen) return;
+        ansLower.value = (ansLower.value + ch).toUpperCase();
+        ansLower.classList.remove("bad");
+        refreshPools();
+        ansLower.focus();
+      });
+      lowerPool.appendChild(b);
+    });
+  }
+  function renderDonor() {
+    donorTiles.innerHTML = "";
+    recvTiles.innerHTML = "";
+    p.donor.split("").forEach(function (ch, i) {
+      const b = tileEl(ch, i === ui.stolenIdx ? "stolen" : "");
+      b.setAttribute("aria-label", "Steal letter " + ch);
+      b.addEventListener("click", function () {
+        if (ui.stolenIdx === i) { ui.stolenIdx = null; ui.stolenLetter = null; }
+        else { ui.stolenIdx = i; ui.stolenLetter = ch; }
+        ansUpper.value = "";
+        ansLower.value = "";
+        ansUpper.classList.remove("bad");
+        ansLower.classList.remove("bad");
+        renderDonor();
+        refreshPools();
+      });
+      donorTiles.appendChild(b);
+    });
+    p.recipient.split("").forEach(function (ch) {
+      const b = tileEl(ch);
+      b.disabled = true;
+      recvTiles.appendChild(b);
+    });
+    if (ui.stolenLetter !== null) {
+      const b = tileEl(ui.stolenLetter, "stolen");
+      b.disabled = true;
+      b.id = "stolenTile";
+      recvTiles.appendChild(b);
+    }
+  }
+  ansUpper.addEventListener("input", function () {
+    ansUpper.value = ansUpper.value.toUpperCase().replace(/[^A-Z]/g, "");
+    ansUpper.classList.remove("bad");
+    refreshPools();
+  });
+  ansLower.addEventListener("input", function () {
+    ansLower.value = ansLower.value.toUpperCase().replace(/[^A-Z]/g, "");
+    ansLower.classList.remove("bad");
+    refreshPools();
+  });
+  ansUpper.addEventListener("focus", function () { ansUpper.classList.add("active"); ansLower.classList.remove("active"); });
+  ansLower.addEventListener("focus", function () { ansLower.classList.add("active"); ansUpper.classList.remove("active"); });
+  renderDonor();
+  refreshPools();
+  ansUpper.classList.add("active");
+}
+
+// --- Job 2: The Seam --------------------------------------------------------
+function renderSeam(p) {
+  const ui = { seam: null, rev: "none" };
+  game.ui = ui;
+  screenEl.innerHTML =
+    '<div class="label">Ribbon <small>— tap a letter to place the seam after it</small></div>' +
+    '<div class="tiles" id="ribbonTiles"></div>' +
+    '<div class="label">Flip one side <small>— at most one</small></div>' +
+    '<div class="toggle-row">' +
+    '<button id="revNone" type="button" aria-pressed="true">No flip</button>' +
+    '<button id="revLeft" type="button" aria-pressed="false">Flip left side</button>' +
+    '<button id="revRight" type="button" aria-pressed="false">Flip right side</button>' +
+    '</div>' +
+    '<div class="preview" id="seamPreview">Tap the ribbon to place the seam.</div>';
+  const ribbonTiles = $("ribbonTiles");
+  function renderRibbon() {
+    ribbonTiles.innerHTML = "";
+    p.ribbon.split("").forEach(function (ch, i) {
+      const cls = ui.seam !== null && i === ui.seam - 1 ? "seam-after" : (ui.seam !== null && i === ui.seam ? "seam-before" : "");
+      const b = tileEl(ch, cls);
+      b.setAttribute("aria-label", "Place seam after letter " + (i + 1) + " (" + ch + ")");
+      b.addEventListener("click", function () {
+        ui.seam = i + 1;
+        renderRibbon();
+        renderPreview();
+      });
+      ribbonTiles.appendChild(b);
+    });
+  }
+  function renderPreview() {
+    const prev = $("seamPreview");
+    if (ui.seam === null) { prev.textContent = "Tap the ribbon to place the seam."; return; }
+    const l = p.ribbon.slice(0, ui.seam);
+    const r = p.ribbon.slice(ui.seam);
+    const left = ui.rev === "left" ? reverseStr(l) : l;
+    const right = ui.rev === "right" ? reverseStr(r) : r;
+    const leftOk = WORD_SET.has(left);
+    const rightOk = WORD_SET.has(right);
+    prev.innerHTML = '<span class="' + (leftOk ? "" : "badword") + '">' + esc(left) + '</span> + ' +
+      '<span class="' + (rightOk ? "" : "badword") + '">' + esc(right) + '</span>';
+  }
+  function setRev(mode) {
+    ui.rev = mode;
+    $("revNone").setAttribute("aria-pressed", String(mode === "none"));
+    $("revLeft").setAttribute("aria-pressed", String(mode === "left"));
+    $("revRight").setAttribute("aria-pressed", String(mode === "right"));
+    renderPreview();
+  }
+  $("revNone").addEventListener("click", function () { setRev("none"); });
+  $("revLeft").addEventListener("click", function () { setRev("left"); });
+  $("revRight").addEventListener("click", function () { setRev("right"); });
+  ui.renderRibbon = renderRibbon;
+  ui.renderPreview = renderPreview;
+  renderRibbon();
+}
+
+// --- Job 3: The Echo --------------------------------------------------------
+function renderEcho(p) {
+  const maxOv = Math.min(p.fragA.length, p.fragB.length) - 1;
+  const ui = { overlap: 1, maxOv: maxOv };
+  game.ui = ui;
+  screenEl.innerHTML =
+    '<div class="echo-frags"><span id="fragA">' + esc(p.fragA) + '</span> + <span id="fragB">' + esc(p.fragB) + '</span></div>' +
+    '<div class="label">Overlap — <span id="overlapVal">1</span> letter</div>' +
+    '<div class="toggle-row">' +
+    '<button id="ovMinus" type="button" aria-label="Less overlap">−</button>' +
+    '<button id="ovPlus" type="button" aria-label="More overlap">+</button>' +
+    '</div>' +
+    '<input id="ovRange" type="range" min="1" max="' + maxOv + '" step="1" value="1" aria-label="Overlap length">' +
+    '<div class="preview" id="echoPreview"></div>' +
+    '<p class="pool-hint">The joined word previews live. The shared letters are highlighted.</p>';
+  function joinedWord() { return p.fragA + p.fragB.slice(ui.overlap); }
+  function renderPreview() {
+    $("overlapVal").textContent = String(ui.overlap);
+    $("ovRange").value = String(ui.overlap);
+    $("ovMinus").disabled = ui.overlap <= 1;
+    $("ovPlus").disabled = ui.overlap >= maxOv;
+    const joined = joinedWord();
+    const tail = p.fragA.slice(p.fragA.length - ui.overlap);
+    const shared = p.fragB.startsWith(tail);
+    const inList = WORD_SET.has(joined);
+    const head = p.fragA.slice(0, p.fragA.length - ui.overlap);
+    $("echoPreview").innerHTML =
+      '<span class="' + (shared && inList ? "" : "badword") + '">' + esc(head) +
+      '<span class="overlap">' + esc(tail) + '</span>' + esc(p.fragB.slice(ui.overlap)) + '</span>';
+  }
+  ui.joinedWord = joinedWord;
+  ui.renderPreview = renderPreview;
+  $("ovMinus").addEventListener("click", function () { if (ui.overlap > 1) { ui.overlap--; renderPreview(); } });
+  $("ovPlus").addEventListener("click", function () { if (ui.overlap < maxOv) { ui.overlap++; renderPreview(); } });
+  $("ovRange").addEventListener("input", function () { ui.overlap = parseInt($("ovRange").value, 10); renderPreview(); });
+  renderPreview();
+}
+
+// --- Job 4: The Shrink ------------------------------------------------------
+function renderShrink(p) {
+  const ui = { word: p.start, rung: 0, droppedIdx: null, history: [] };
+  game.ui = ui;
+  screenEl.innerHTML =
+    '<div class="label">Word to shrink <small>— tap one letter to drop it</small></div>' +
+    '<div class="tiles" id="shrinkTiles"></div>' +
+    '<div id="rungList"></div>' +
+    '<div class="label">Next word — <span id="rungTarget">' + (p.start.length - 1) + '</span> letters <small>— tap the remaining letters in order, or type</small></div>' +
+    '<div class="answer-row"><input id="shrinkInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="' + (p.start.length - 1) + '" aria-label="Next word"></div>' +
+    '<p class="pool-hint">Drop one letter, then spell a real word with what is left. Four rungs, down to three letters.</p>' +
+    '<p><button id="undoRung" type="button">Undo rung</button></p>';
+  const input = $("shrinkInput");
+  function renderTiles() {
+    const box = $("shrinkTiles");
+    box.innerHTML = "";
+    ui.word.split("").forEach(function (ch, i) {
+      const b = tileEl(ch, i === ui.droppedIdx ? "used" : "");
+      b.disabled = ui.droppedIdx !== null;
+      b.setAttribute("aria-label", "Drop letter " + ch);
+      b.addEventListener("click", function () {
+        if (ui.droppedIdx !== null) return;
+        ui.droppedIdx = i;
+        input.value = "";
+        input.classList.remove("bad");
+        renderTiles();
+        renderPool();
+        input.focus();
+      });
+      box.appendChild(b);
+    });
+    renderRungList();
+  }
+  function renderRungList() {
+    const rl = $("rungList");
+    if (ui.history.length === 0) { rl.innerHTML = ""; return; }
+    rl.innerHTML = "<p><b>Chain so far:</b> " + esc(p.start) + ui.history.map(function (h) { return " → " + esc(h.word); }).join("") + "</p>";
+  }
+  function renderPool() {
+    // The remaining letters (word minus dropped) double as tap-to-spell tiles:
+    // reuse the main tiles — after a drop, tapping a remaining tile appends it.
+    const box = $("shrinkTiles");
+    if (ui.droppedIdx === null) return;
+    box.querySelectorAll(".tile").forEach(function (t, i) {
+      if (i === ui.droppedIdx) return;
+      t.disabled = false;
+      t.classList.remove("used");
+      t.addEventListener("click", function () {
+        if (input.value.length >= ui.word.length - 1) return;
+        input.value = (input.value + t.textContent).toUpperCase();
+        input.classList.remove("bad");
+        t.disabled = true;
+        t.classList.add("used");
+        input.focus();
+      });
+    });
+  }
+  input.addEventListener("input", function () {
+    input.value = input.value.toUpperCase().replace(/[^A-Z]/g, "");
+    input.classList.remove("bad");
+  });
+  $("undoRung").addEventListener("click", function () {
+    if (game.solved) return;
+    if (ui.history.length === 0) { setFeedback("<p>Nothing to undo yet — this is the first rung.</p>", ""); return; }
+    const last = ui.history.pop();
+    ui.word = last.from;
+    ui.rung = ui.history.length;
+    ui.droppedIdx = null;
+    input.value = "";
+    input.maxLength = ui.word.length - 1;
+    $("rungTarget").textContent = String(ui.word.length - 1);
+    clearFeedback();
+    renderTiles();
+  });
+  ui.renderTiles = renderTiles;
+  renderTiles();
+}
+
+// ---------------------------------------------------------------------------
+// Solving, hints, skips, and moving on.
+// ---------------------------------------------------------------------------
+function nextButtonHtml() {
+  return '<p><button id="nextBtn" type="button" class="primary">Next</button></p>';
+}
+function wireNext() {
+  const b = $("nextBtn");
+  if (b) b.addEventListener("click", advance);
+}
+function advance() {
+  if (game.inTutorial) {
+    game.inTutorial = false;
+    game.pos = 0;
+    renderPuzzle();
+    return;
+  }
+  game.pos++;
+  if (game.pos >= 12) showResults();
+  else renderPuzzle();
+}
+function celebrate(keyEls, done) {
+  if (!keyEls || keyEls.length === 0 || REDUCED_MOTION) {
+    (keyEls || []).forEach(function (el) { el.classList.add("key"); });
+    done();
+    return;
+  }
+  keyEls.forEach(function (el) { el.classList.add("fly"); });
+  setTimeout(function () {
+    keyEls.forEach(function (el) { el.classList.remove("fly"); el.classList.add("key"); });
+    done();
+  }, 300);
+}
+function solvePuzzle(mode, keyEls) {
+  const p = currentPuzzle();
+  game.solved = true;
+  setControlsEnabled(false);
+  celebrate(keyEls, function () {
+    if (game.inTutorial) {
+      setFeedback("<p><b>That's the idea!</b> " + esc(transformText(p)) + "</p><p>The first real heist is next.</p>" + nextButtonHtml(), "ok");
+      wireNext();
+      return;
+    }
+    let points = 0;
+    let detail = "";
+    if (mode === "hinted") {
+      points = 50;
+      game.streak = 0;
+      detail = "<p><b>Solved with a hint.</b> " + esc(solutionText(p)) + "</p><p>Hinted solves pay exactly <b>50 points</b> — no streak bonus, and the streak resets to 0.</p>";
+    } else {
+      const bonus = streakBonus(game.streak);
+      points = p.base + bonus;
+      game.streak++;
+      game.unaided++;
+      detail = "<p><b>Solved!</b> " + esc(solutionText(p)) + "</p><p>Base " + p.base + " + streak bonus " + bonus + " = <b>" + points + " points</b>.</p>";
+      if (game.streak === 3) detail += "<p><b>Three clean heists!</b> The streak bonus is now 20 points per clean solve.</p>";
+    }
+    game.score += points;
+    game.results[game.pos] = { p: p, mode: mode, points: points };
+    updateStatus();
+    renderProgress();
+    setFeedback(detail + nextButtonHtml(), "ok");
+    wireNext();
+  });
+}
+function skipPuzzle() {
+  if (game.solved) return;
+  const p = currentPuzzle();
+  if (!game.skipArmed) {
+    game.skipArmed = true;
+    $("skipBtn").textContent = "Reveal and skip";
+    $("skipBtn").classList.add("armed");
+    setFeedback("<p>Tap Skip again to reveal the answer and move on. This puzzle scores 0 and resets the streak.</p>", "");
+    return;
+  }
+  // Second tap: reveal the prepared solution.
+  game.solved = true;
+  setControlsEnabled(false);
+  if (p.job === "steal") {
+    const ui = game.ui;
+    ui.stolenIdx = p.donor.indexOf(p.stolen);
+    ui.stolenLetter = p.stolen;
+    $("ansUpper").value = p.donorAnswer;
+    $("ansLower").value = p.recipientAnswer;
+    // Re-render donor/recipient tiles and pools to show the stolen letter.
+    const donorTiles = $("donorTiles");
+    const recvTiles = $("recvTiles");
+    donorTiles.innerHTML = "";
+    recvTiles.innerHTML = "";
+    p.donor.split("").forEach(function (ch, i) {
+      donorTiles.appendChild(tileEl(ch, i === ui.stolenIdx ? "key" : ""));
+    });
+    p.recipient.split("").forEach(function (ch) { recvTiles.appendChild(tileEl(ch)); });
+    recvTiles.appendChild(tileEl(p.stolen, "key"));
+    $("upperPool").innerHTML = "";
+    $("lowerPool").innerHTML = "";
+  } else if (p.job === "seam") {
+    const ui = game.ui;
+    ui.seam = p.seam;
+    ui.rev = p.reverse;
+    ui.renderRibbon();
+    ui.renderPreview();
+    $("revNone").setAttribute("aria-pressed", String(p.reverse === "none"));
+    $("revLeft").setAttribute("aria-pressed", String(p.reverse === "left"));
+    $("revRight").setAttribute("aria-pressed", String(p.reverse === "right"));
+  } else if (p.job === "echo") {
+    const ui = game.ui;
+    ui.overlap = p.overlap;
+    ui.renderPreview();
+  } else {
+    const ui = game.ui;
+    ui.history = p.chain.map(function (w, i) {
+      return { from: i === 0 ? p.start : p.chain[i - 1], dropped: p.removed[i], word: w };
+    });
+    ui.word = p.chain[3];
+    ui.rung = 4;
+    ui.droppedIdx = null;
+    ui.renderTiles();
+    $("shrinkInput").value = p.chain[3];
+    $("shrinkInput").disabled = true;
+  }
+  if (game.inTutorial) {
+    setFeedback("<p>Skipped — the prepared answer was <b>" + esc(transformText(p)) + "</b>. The tutorial scores nothing either way.</p>" + nextButtonHtml(), "");
+    wireNext();
+    return;
+  }
+  game.streak = 0;
+  game.skips++;
+  game.results[game.pos] = { p: p, mode: "skipped", points: 0 };
+  updateStatus();
+  renderProgress();
+  setFeedback("<p>Skipped — the prepared answer was <b>" + esc(transformText(p)) + "</b>. 0 points, streak reset.</p>" + nextButtonHtml(), "");
+  wireNext();
+}
+function useHint() {
+  if (game.solved || game.hinted) return;
+  const p = currentPuzzle();
+  game.hinted = true;
+  game.hintsUsed++;
+  $("hintBtn").disabled = true;
+  let msg = "";
+  if (p.job === "steal") {
+    msg = "<p>Hint: Try stealing <b>" + esc(p.stolen) + "</b>.</p>";
+    const idx = p.donor.indexOf(p.stolen);
+    const tiles = $("donorTiles").querySelectorAll(".tile");
+    if (tiles[idx]) tiles[idx].classList.add("hinted");
+  } else if (p.job === "seam") {
+    msg = "<p>Hint: Try the seam after the <b>" + ordinal(p.seam) + "</b> letter.</p>";
+    const ui = game.ui;
+    ui.seam = p.seam;
+    ui.renderRibbon();
+    ui.renderPreview();
+  } else if (p.job === "echo") {
+    msg = "<p>Hint: Try overlapping <b>" + p.overlap + " letter" + (p.overlap > 1 ? "s" : "") + "</b>.</p>";
+    const ui = game.ui;
+    ui.overlap = p.overlap;
+    ui.renderPreview();
+  } else {
+    const ui = game.ui;
+    const letter = p.removed[ui.rung];
+    msg = "<p>Hint: Try dropping <b>" + esc(letter) + "</b>.</p>";
+    const idx = ui.word.indexOf(letter);
+    const tiles = $("shrinkTiles").querySelectorAll(".tile");
+    if (tiles[idx]) tiles[idx].classList.add("hinted");
+  }
+  msg += "<p class=\"muted\">Hint used — this puzzle now pays at most 50 points, and the streak will reset.</p>";
+  setFeedback(msg, "");
+}
+
+// ---------------------------------------------------------------------------
+// Submit: per-job validation with specific messages.
+// ---------------------------------------------------------------------------
+function letterProblem(answer, available, label) {
+  // Returns a message naming the actual problem, or null if the letters match.
+  const ca = counts(answer);
+  const cb = counts(available);
+  for (const [k, v] of ca) {
+    if (v > (cb.get(k) || 0)) return "There is an extra " + k + " in the " + label + " answer.";
+  }
+  for (const [k, v] of cb) {
+    if (v > (ca.get(k) || 0)) return "The " + label + " word needs one more " + k + ".";
+  }
+  return null;
+}
+function submitSteal() {
+  const p = currentPuzzle();
+  const ui = game.ui;
+  const upper = $("ansUpper").value.toUpperCase();
+  const lower = $("ansLower").value.toUpperCase();
+  const donorLen = p.donor.length - 1;
+  const recvLen = p.recipient.length + 1;
+  if (ui.stolenIdx === null) {
+    setFeedback("<p>Steal a letter first — tap a letter in the top word.</p>", "err");
+    return;
+  }
+  const upperAvail = p.donor.split("").filter(function (_, i) { return i !== ui.stolenIdx; }).join("");
+  const lowerAvail = p.recipient + ui.stolenLetter;
+  const upperComplete = upper.length === donorLen;
+  const lowerComplete = lower.length === recvLen;
+  const upperValid = upperComplete && sameLetters(upper, upperAvail) && WORD_SET.has(upper);
+  const lowerValid = lowerComplete && sameLetters(lower, lowerAvail) && WORD_SET.has(lower);
+  if ((!upperComplete || !lowerComplete)) {
+    if ((upperValid && !lowerComplete) || (lowerValid && !upperComplete)) {
+      setFeedback("<p>One word ready. Finish its partner.</p>", "err");
+      return;
+    }
+    if (!upperComplete) {
+      const n = donorLen - upper.length;
+      setFeedback("<p>The upper word needs " + (n === 1 ? "one more letter." : n + " more letters.") + "</p>", "err");
+      return;
+    }
+    const n = recvLen - lower.length;
+    setFeedback("<p>The lower word needs " + (n === 1 ? "one more letter." : n + " more letters.") + "</p>", "err");
+    return;
+  }
+  const upProb = letterProblem(upper, upperAvail, "upper");
+  if (upProb) { setFeedback("<p>" + upProb + "</p>", "err"); return; }
+  const lowProb = letterProblem(lower, lowerAvail, "lower");
+  if (lowProb) { setFeedback("<p>" + lowProb + "</p>", "err"); return; }
+  const upIn = WORD_SET.has(upper);
+  const lowIn = WORD_SET.has(lower);
+  $("ansUpper").classList.toggle("bad", !upIn);
+  $("ansLower").classList.toggle("bad", !lowIn);
+  if (!upIn && !lowIn) { setFeedback("<p>Neither word is in this game's word list.</p>", "err"); return; }
+  if (!upIn) { setFeedback("<p>" + esc(upper) + " is not in this game's word list.</p>", "err"); return; }
+  if (!lowIn) { setFeedback("<p>" + esc(lower) + " is not in this game's word list.</p>", "err"); return; }
+  const donorTile = $("donorTiles").querySelectorAll(".tile")[ui.stolenIdx];
+  solvePuzzle(game.hinted ? "hinted" : "clean", donorTile ? [donorTile] : []);
+}
+function submitSeam() {
+  const p = currentPuzzle();
+  const ui = game.ui;
+  if (ui.seam === null) {
+    setFeedback("<p>Tap the ribbon to place the seam.</p>", "err");
+    return;
+  }
+  const l = p.ribbon.slice(0, ui.seam);
+  const r = p.ribbon.slice(ui.seam);
+  const left = ui.rev === "left" ? reverseStr(l) : l;
+  const right = ui.rev === "right" ? reverseStr(r) : r;
+  const leftOk = WORD_SET.has(left);
+  const rightOk = WORD_SET.has(right);
+  if (!leftOk && !rightOk) { setFeedback("<p>Neither word is in this game's word list.</p>", "err"); return; }
+  if (!leftOk) { setFeedback("<p>" + esc(left) + " is not in this game's word list.</p>", "err"); return; }
+  if (!rightOk) { setFeedback("<p>" + esc(right) + " is not in this game's word list.</p>", "err"); return; }
+  const seamTile = $("ribbonTiles").querySelectorAll(".tile")[ui.seam - 1];
+  solvePuzzle(game.hinted ? "hinted" : "clean", seamTile ? [seamTile] : []);
+}
+function submitEcho() {
+  const p = currentPuzzle();
+  const ui = game.ui;
+  const tail = p.fragA.slice(p.fragA.length - ui.overlap);
+  if (!p.fragB.startsWith(tail)) {
+    setFeedback("<p>The fragments don't share those letters — try another overlap.</p>", "err");
+    return;
+  }
+  const joined = ui.joinedWord();
+  if (!WORD_SET.has(joined)) {
+    setFeedback("<p>" + esc(joined) + " is not in this game's word list.</p>", "err");
+    return;
+  }
+  solvePuzzle(game.hinted ? "hinted" : "clean", []);
+}
+function submitShrink() {
+  const p = currentPuzzle();
+  const ui = game.ui;
+  const input = $("shrinkInput");
+  const word = input.value.toUpperCase();
+  const target = ui.word.length - 1;
+  if (ui.droppedIdx === null) {
+    setFeedback("<p>Tap one letter to drop first.</p>", "err");
+    return;
+  }
+  if (word.length < target) {
+    const n = target - word.length;
+    setFeedback("<p>The next word needs " + (n === 1 ? "one more letter." : n + " more letters.") + "</p>", "err");
+    return;
+  }
+  const cw = counts(word);
+  const remaining = removeOneLetter(ui.word, ui.word[ui.droppedIdx]);
+  const prob = letterProblem(word, remaining, "next");
+  if (prob) {
+    setFeedback("<p>" + prob + "</p>", "err");
+    return;
+  }
+  if (!WORD_SET.has(word)) {
+    input.classList.add("bad");
+    setFeedback("<p>" + esc(word) + " is not in this game's word list.</p>", "err");
+    return;
+  }
+  const droppedTile = $("shrinkTiles").querySelectorAll(".tile")[ui.droppedIdx];
+  const droppedLetter = ui.word[ui.droppedIdx];
+  ui.history.push({ from: ui.word, dropped: droppedLetter, word: word });
+  if (ui.history.length === 4) {
+    solvePuzzle(game.hinted ? "hinted" : "clean", droppedTile ? [droppedTile] : []);
+    return;
+  }
+  ui.word = word;
+  ui.rung = ui.history.length;
+  ui.droppedIdx = null;
+  input.value = "";
+  input.maxLength = ui.word.length - 1;
+  $("rungTarget").textContent = String(ui.word.length - 1);
+  input.classList.remove("bad");
+  ui.renderTiles();
+  setFeedback("<p><b>" + esc(word) + "</b> is a word. " + (4 - ui.rung) + " rung" + (4 - ui.rung === 1 ? "" : "s") + " to go — now shrink it to " + (ui.word.length - 1) + " letters.</p>", "ok");
+  input.focus();
+}
+function submitCurrent() {
+  if (game.solved || game.screen !== "play") return;
+  const p = currentPuzzle();
+  if (p.job === "steal") submitSteal();
+  else if (p.job === "seam") submitSeam();
+  else if (p.job === "echo") submitEcho();
+  else submitShrink();
+}
+
+// ---------------------------------------------------------------------------
+// Wiring and init.
+// ---------------------------------------------------------------------------
+$("submitBtn").addEventListener("click", submitCurrent);
+$("resetBtn").addEventListener("click", function () { if (!game.solved) renderPuzzle(); });
+$("hintBtn").addEventListener("click", useHint);
+$("skipBtn").addEventListener("click", skipPuzzle);
+$("helpBtn").addEventListener("click", function () {
+  const panel = $("helpPanel");
+  panel.hidden = !panel.hidden;
+  $("helpBtn").setAttribute("aria-expanded", String(!panel.hidden));
+});
+$("helpClose").addEventListener("click", function () {
+  $("helpPanel").hidden = true;
+  $("helpBtn").setAttribute("aria-expanded", "false");
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") {
+    if (!$("helpPanel").hidden) {
+      $("helpPanel").hidden = true;
+      $("helpBtn").setAttribute("aria-expanded", "false");
+    } else if (!game.solved) {
+      clearFeedback();
+    }
+    return;
+  }
+  if (e.key === "Enter" && game.screen === "play" && !game.solved) {
+    const ae = document.activeElement;
+    if (ae && ae.tagName === "BUTTON") return;
+    submitCurrent();
+  }
+});
+showOpening();
+</script>
+</body>
+</html>
